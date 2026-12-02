@@ -1,0 +1,10 @@
+column,dtype
+Date,"datetime64[us, UTC]"
+City,str
+CO,float64
+NO2,float64
+SO2,float64
+O3,float64
+PM2.5,float64
+PM10,float64
+AQI,float64

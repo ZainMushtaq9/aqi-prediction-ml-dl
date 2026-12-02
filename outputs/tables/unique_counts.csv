@@ -1,0 +1,10 @@
+column,unique_values
+Date,8760
+City,6
+CO,1078
+NO2,2297
+SO2,1243
+O3,301
+PM2.5,857
+PM10,1624
+AQI,20399
