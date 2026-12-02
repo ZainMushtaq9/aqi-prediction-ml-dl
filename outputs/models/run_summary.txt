@@ -1,0 +1,31 @@
+rows = 52560
+train_n = 42048
+test_n = 10512
+best_model = Random Forest
+best_test_r2 = 0.9022
+best_test_rmse = 7.7331
+best_test_mse = 59.8004
+best_test_mae = 4.5710
+best_cv_r2_mean = 0.9005
+best_cv_r2_std = 0.0015
+rf_oob = 0.9052
+mean_aqi = 41.9414
+median_aqi = 32.4000
+model|Random Forest|r2=0.9022|rmse=7.7331|mse=59.8004|mae=4.5710
+model|AdaBoost|r2=0.8999|rmse=7.8237|mse=61.2106|mae=4.0044
+model|XGBoost|r2=0.8917|rmse=8.1353|mse=66.1826|mae=4.9834
+model|Gradient Boosting|r2=0.8890|rmse=8.2380|mse=67.8647|mae=5.0404
+model|MLP Regressor (neural net)|r2=0.8841|rmse=8.4177|mse=70.8573|mae=5.1776
+model|Linear Regression|r2=0.8413|rmse=9.8503|mse=97.0288|mae=7.0753
+model|Ridge|r2=0.8413|rmse=9.8503|mse=97.0288|mae=7.0753
+model|Lasso|r2=0.8411|rmse=9.8540|mse=97.1017|mae=7.0827
+model|Linear SVR|r2=0.8255|rmse=10.3268|mse=106.6426|mae=6.7752
+cv|Random Forest|mean=0.9005|std=0.0015
+cv|XGBoost|mean=0.8935|std=0.0010
+cv|Ridge|mean=0.8438|std=0.0011
+cv|Linear Regression|mean=0.8438|std=0.0011
+cv|Lasso|mean=0.8437|std=0.0011
+cv|Linear SVR|mean=0.8287|std=0.0015
+top_feature|scaled_PM10|0.3919
+top_feature|log1p_PM10|0.3635
+top_feature|log1p_O3|0.0464
