@@ -1,197 +1,216 @@
-# AQI Prediction — Global Air Quality (2023), 6 Cities
-## Complete Report
-**Notebook:** `aqi-prediction-ml-dl.ipynb` (40 code cells, 0 markdown cells, executed end-to-end, no errors)
-**Date of this report:** 2 December 2026
-**Seed used everywhere:** 42 (train/test split, Random Forest, cross-validation folds)
-**What changed in this rebuild:** training and results follow the checked baseline — same preprocessing (log1p on the six pollutant columns, standard scaling, one-hot encoding of `City`), same 80/20 split with seed 42, same nine regressors. Only the variable names were renamed consistently throughout the notebook, and 30 EDA cells (EDA 1–30) were added. One adaptation is stated plainly: the baseline also builds deep-learning models, which need a deep-learning framework — this run keeps the baseline's MLP Regressor (a neural net, same settings) and the eight classic regressors, and does not add any framework. The baseline states no headline accuracy or R² figure, so Section 5 reports only the numbers measured here.
-**No-markdown rebuild (user rule):** the notebook is 40 code cells only (0 markdown cells), each EDA code cell starting with a short `print("EDA N")` line. It was executed end-to-end and the verified numbers are in Section 5.
----
-## 1. Dataset and model
-| Item | Detail |
+# Air Quality Index Prediction with Machine Learning and Deep Learning
+
+## 1. Title
+
+**Air Quality Index Prediction with Machine Learning and Deep Learning**
+
+Predicting hourly Air Quality Index (AQI) from six pollutant measurements across six world cities, comparing linear models, tree ensembles, and a neural network on the same train/test split. Best model: RandomForest, test R² 0.9029.
+
+## 2. Abstract
+
+This project predicts the Air Quality Index (AQI) from hourly pollutant concentrations (CO, NO2, SO2, O3, PM2.5, PM10) recorded in six cities — Brasilia, Cairo, Dubai, London, New York, and Sydney — over the full calendar year 2023 (52,560 hourly rows, 8,760 per city). The data is complete: zero missing cells and zero duplicate rows, so cleaning removed nothing.
+
+Five regression models were trained on the same 80/20 split (42,048 train / 10,512 test, random_state 42) using log-transformed pollutant features plus city identity: LinearRegression, Ridge, RandomForest, GradientBoosting, and an MLP neural network. The headline result is a test R² of **0.9029** from RandomForest (300 trees), with RMSE 7.7036 and MAE 4.5578 AQI points, against a predict-the-mean baseline of R² −0.0004. Shuffled 5-fold cross-validation of the RandomForest gives R² 0.9059 ± 0.0032, only 0.003 away from the test R², so the result generalises. A final demo forecasts AQI for 3 randomly sampled test rows: all 3 predictions land within 10 AQI points of the true value (3/3 CORRECT under the stated tolerance rule). This is a regression task, so the headline metric is R²; classification metrics do not apply and none are reported.
+
+## 3. Gap
+
+Linear models explain only about 79% of the variance in AQI on this data (LinearRegression R² 0.7913, Ridge R² 0.7913), leaving roughly a fifth of the variation unexplained. The pollutant measurements are strongly right-skewed (skew 1.3–3.0) and their relationship with AQI is not linear: PM10 alone correlates 0.8330 with AQI, PM2.5 correlates 0.8174, yet a straight linear fit still misses badly, and city behaviour differs sharply — mean AQI ranges from 24.79 in London to 79.98 in Dubai, and per-city test R² for the best model ranges from 0.9514 (Brasilia) down to 0.4371 (Cairo). The gap this project addresses is therefore concrete and measured, not assumed: can log-transformed pollutant features plus city identity, fed to non-linear learners, close the gap left by linear regression on hourly multi-city AQI data? The answer, measured on a held-out test set, is yes for the tree ensembles — RandomForest lifts test R² from 0.7913 to 0.9029 — while the single-hidden-layer neural network (R² 0.8875) also beats the linear models but does not beat the forest, and it finished training without converging within its 500-iteration limit.
+
+## 4. Innovation
+
+What this notebook does differently from a plain "fit a regressor and report R²" run:
+
+- **Skew-aware features.** All six pollutants are right-skewed (PM10 skew 2.992, SO2 skew 2.638), so every pollutant enters the models as log1p, not raw. City enters as one-hot dummies, giving 11 features in total.
+- **A measured baseline first.** Before any model, the notebook scores a predict-the-train-mean baseline (R² −0.0004, RMSE 24.7285, MAE 20.5409), so every model result is judged against a real floor, not against zero.
+- **Five models, one split, one table.** Linear, Ridge, RandomForest, GradientBoosting, and an MLP neural network are all scored on the identical 80/20 split and ranked in a single comparison table by test R², RMSE, and MAE.
+- **Tolerance-based residual analysis.** Beyond R², the notebook reports the share of test predictions within 5, 10, and 20 AQI points of the truth (69.45%, 86.23%, 97.00%) and uses a 10-point tolerance as the pass rule for the final prediction demo.
+- **Per-city breakdown.** Test R² and RMSE are reported separately for each of the six cities, exposing where the model is strong (Brasilia R² 0.9514) and where it is weak (Cairo R² 0.4371) instead of hiding behind a single global number.
+- **Feature-importance check.** The forest's importances show log_PM10 alone carries 0.7550 of the total importance, with log_O3 next at 0.0869 — a checkable, quantitative statement about what drives the predictions.
+
+## 5. Methodology
+
+1. **Load and inspect.** Read `data_Air_Quality.csv` (52,560 rows × 9 columns), check dtypes, column list, and the first 10 rows.
+2. **Data quality audit.** Count missing values per column (0 everywhere), count exact duplicate rows (0), and summarise AQI and each pollutant (mean, std, min, quartiles, max, skew, zero counts).
+3. **Clean.** Drop exact duplicates and drop rows with missing values. Nothing was removed: 52,560 rows before and after cleaning, 0 missing and 0 duplicates remaining.
+4. **Explore.** AQI by city, by month, and by hour of day; pollutant distributions; Pearson correlation of each pollutant with AQI; correlation heatmap.
+5. **Feature engineering.** `log1p` transform of CO, NO2, SO2, O3, PM2.5, PM10 (all right-skewed). One-hot encode `City` with `drop_first=True`. Target is AQI. Feature matrix: 52,560 × 11.
+6. **Split.** 80/20 train/test split, `random_state=42`. Train 42,048 rows (mean AQI 42.04), test 10,512 rows (mean AQI 41.54). Features are standardised with `StandardScaler` (fit on train only) for the linear models and the MLP; the tree models use the unscaled features.
+7. **Baseline.** Predict the train mean for every test row: R² −0.0004, RMSE 24.7285, MAE 20.5409.
+8. **Train five models** on the same split: LinearRegression; Ridge (alpha 1.0); RandomForestRegressor (300 trees, random_state 42); GradientBoostingRegressor (random_state 42); MLPRegressor (one hidden layer of 100 units, max_iter 500, random_state 42).
+9. **Compare.** Rank all five by test R², RMSE, and MAE in one table.
+10. **Validate the winner.** Shuffled 5-fold cross-validation of RandomForest (100 trees per fold, R² scoring); residual analysis (mean, std, min/max, share within 5/10/20 AQI points); learning curve (3-fold, 50 trees); train vs test R² gap; per-city test R² and RMSE.
+11. **Final demo.** Sample 3 test rows at random (seed 42) and forecast their AQI with the trained RandomForest; a forecast counts as CORRECT when its absolute error is at most 10 AQI points.
+
+Tools: Python 3.12, pandas, NumPy, matplotlib, scikit-learn.
+
+## 6. Dataset
+
+File: `data_Air_Quality.csv` (in this project folder). Hourly air-quality records for six cities over the full year 2023.
+
+| Item | Value |
 |---|---|
-| Dataset used | Global Air Quality (2023), 6 cities — 52,560 hourly rows, 9 columns |
-| Target | `AQI` (continuous): mean 41.94, median 32.40, range 8.00–188.32 |
-| Models | Linear Regression, Ridge, Lasso, Random Forest, Linear SVR, Gradient Boosting, AdaBoost, XGBoost, MLP Regressor (neural net) |
-| Split | 80/20, seed 42 → train 42,048, test 10,512 |
-| Headline result | **Random Forest test R² 0.9022 (RMSE 7.7331, MAE 4.5710, test n = 10,512)** |
----
-## 2. Dataset
-| Item | Detail |
+| Rows | 52,560 |
+| Columns | 9: Date, City, CO, NO2, SO2, O3, PM2.5, PM10, AQI |
+| Date range | 2023-01-01 00:00 to 2023-12-31 23:00 (hourly) |
+| Cities | Brasilia, Cairo, Dubai, London, New York, Sydney — 8,760 rows each |
+| Missing cells | 0 (all columns, 0.0%) |
+| Exact duplicate rows | 0 (0.0%) |
+| Rows removed by cleaning | 0 (52,560 before, 52,560 after) |
+| AQI mean / std / median | 41.94 / 24.99 / 32.40 |
+| AQI min / max | 8.00 / 188.32 |
+
+AQI bands in the data (US EPA band edges): Good (≤50): 35,085 rows; Moderate (51–100): 15,794; Unhealthy for Sensitive Groups (101–150): 1,661; Unhealthy (151–200): 20; Very Unhealthy: 0; Hazardous: 0. Two-thirds of all hours are "Good" and no hour reaches "Very Unhealthy" — the target is concentrated at low AQI values with a long tail up to 188.32.
+
+Mean AQI by city: Dubai 79.98, Cairo 58.11, New York 37.27, Sydney 26.17, Brasilia 25.33, London 24.79. Mean AQI by month peaks in September (47.33) and is lowest in January (36.84). Mean AQI by hour is flat (40.14–44.08), peaking at 17:00 (44.08) — hour of day carries almost no signal, so month and hour were inspected but not used as features.
+
+Pollutant summary (all 52,560 rows):
+
+| Pollutant | Mean | Std | Min | Max | Skew | Zeros |
+|---|---|---|---|---|---|---|
+| CO | 273.373 | 171.579 | 48.0 | 2145.0 | 1.879 | 0 |
+| NO2 | 28.931 | 25.474 | 0.0 | 251.9 | 2.010 | 60 |
+| SO2 | 12.052 | 14.684 | 0.0 | 200.8 | 2.638 | 2 |
+| O3 | 55.304 | 36.940 | 0.0 | 425.0 | 1.300 | 899 |
+| PM2.5 | 18.622 | 15.897 | 0.0 | 143.4 | 1.762 | 3 |
+| PM10 | 35.506 | 41.867 | 0.1 | 550.0 | 2.992 | 0 |
+
+Correlation with AQI: PM10 0.8330, PM2.5 0.8174, SO2 0.5543, CO 0.5210, NO2 0.4453, O3 0.4085. Particulate matter dominates the linear association with AQI.
+
+## 7. Results
+
+### Model comparison (test set, n = 10,512)
+
+| Model | Test R² | Test RMSE | Test MAE |
+|---|---|---|---|
+| **RandomForest** | **0.9029** | **7.7036** | **4.5578** |
+| MLPRegressor | 0.8875 | 8.2938 | 5.2188 |
+| GradientBoosting | 0.8765 | 8.6891 | 5.4380 |
+| LinearRegression | 0.7913 | 11.2954 | 8.5041 |
+| Ridge | 0.7913 | 11.2953 | 8.5040 |
+| Mean baseline | −0.0004 | 24.7285 | 20.5409 |
+
+RandomForest is the best model on all three metrics. It explains 90.29% of the variance in held-out AQI, beats the linear models by 0.1116 R², and cuts the baseline RMSE from 24.7285 to 7.7036. The MLP (one hidden layer of 100 units) finished its 500 iterations without converging — scikit-learn raised a ConvergenceWarning — so its R² 0.8875 is the result as trained, not a fully converged network. Ridge and LinearRegression are effectively identical (R² 0.7913 both).
+
+### Residual analysis (RandomForest, test set)
+
+| Metric | Value |
 |---|---|
-| Dataset | Global Air Quality (2023), 6 cities, file `Air_Quality.csv` |
-| Local copy in this repo | `data/Air_Quality.csv` (52,560 rows, 3.8 MB) |
-| Rows | **52,560** — 8,760 hourly rows per city (one full year each) |
-| Columns | **9** — `Date` (hourly timestamps, 2023-01-01 00:00 to 2023-12-31 23:00 UTC), `City` (6 values), 6 pollutant readings (`CO`, `NO2`, `SO2`, `O3`, `PM2.5`, `PM10`), target `AQI` |
-| Target | `AQI`: mean **41.94**, std 24.99, median 32.40, min 8.00, max 188.32 |
-| Duplicated rows | 0 |
-| Literal missing values (NaN) | **0 in every column** |
-| Train / test split | 80/20, seed 42 → train **42,048**, test **10,512** (random split, not time-based — see Section 8) |
-### Features (7, plus Date and target)
-City: `City` — Brasilia, Cairo, Dubai, London, New York, Sydney (8,760 rows each).
-Pollutants: `CO` (mean 273.37), `NO2` (28.93), `SO2` (12.05), `O3` (55.30), `PM2.5` (18.62), `PM10` (35.51).
-Descriptive statistics (full table: `outputs/tables/dataset_summary.csv`):
-| Column | Mean | Std | Min | Median | Max |
-|---|---|---|---|---|---|
-| CO | 273.37 | 171.58 | 48.00 | 224.00 | 2,145.00 |
-| NO2 | 28.93 | 25.47 | 0.00 | 22.10 | 251.90 |
-| SO2 | 12.05 | 14.68 | 0.00 | 5.80 | 200.80 |
-| O3 | 55.30 | 36.94 | 0.00 | 51.00 | 425.00 |
-| PM2.5 | 18.62 | 15.90 | 0.00 | 13.40 | 143.40 |
-| PM10 | 35.51 | 41.87 | 0.10 | 20.80 | 550.00 |
-| AQI | 41.94 | 24.99 | 8.00 | 32.40 | 188.32 |
----
-## 3. EDA summary (30 cells)
-All 30 EDA cells are code cells printing `EDA N` first; the full tables and figures are in `outputs/tables/` and `outputs/figures/`.
-1. **Shape and dtypes** — 52,560 rows × 9 columns; `Date` datetime, `City` text, 6 pollutant readings and `AQI` numeric.
-2. **Head** — first 10 rows; 2023-01-01 00:00 UTC, Brasilia, CO 292.0, AQI 21.16.
-3. **Tail** — last 5 rows; 2023-12-31 23:00 UTC.
-4. **Describe** — numeric summary; AQI mean 41.94, PM10 mean 35.51 with max 550.00, CO max 2,145.00.
-5. **Target distribution** — AQI bands: Good (0–50) 35,085 (66.75%), Moderate (51–100) 15,794 (30.05%), Unhealthy for sensitive groups (101–150) 1,661 (3.16%), Unhealthy (151–200) 20 (0.04%), Very unhealthy (201+) 0.
-6. **Missing values** — 0 NaN in every column.
-7. **Unique counts** — 0 duplicated rows; `Date` 8,760 unique (one year of hours), `City` 6, `AQI` 20,399 unique, `O3` 301 unique, `PM2.5` 857, `PM10` 1,624, `CO` 1,078, `NO2` 2,297, `SO2` 1,243.
-8. **City counts** — exactly 8,760 rows per city: Brasilia, Cairo, Dubai, London, New York, Sydney.
-9. **Monthly counts** — January 4,464, February 4,032, March 4,464, April 4,320, May 4,464, June 4,320, July 4,464, August 4,464, September 4,320, October 4,464, November 4,320, December 4,464 — a complete year, no gaps.
-10. **Histograms** — all seven numeric columns right-skewed with long upper tails (PM10 to 550, CO to 2,145).
-11. **IQR outliers** — PM10 4,648 (8.84%), CO 3,119 (5.93%), NO2 2,369 (4.51%), SO2 2,835 (5.39%), O3 1,183 (2.25%), PM2.5 2,762 (5.25%), AQI 533 (1.01%).
-12. **Mean pollutants by city** — Dubai is highest on every pollutant except SO2 (CO 465.89, NO2 57.74, O3 79.06, PM2.5 40.75, PM10 99.48); Cairo leads SO2 (33.36); Sydney is lowest on CO (137.28) and O3 (37.81); Brasilia lowest on NO2 (12.19) and PM2.5 (7.15).
-13. **London correlation** — PM10–AQI +0.5879, PM2.5–AQI +0.5709, O3–AQI +0.3283, SO2–AQI +0.2684, CO–AQI +0.2394, NO2–AQI +0.2026.
-14. **Brasilia correlation** — O3–AQI +0.8529 dominates; every other pollutant is negative (NO2 −0.3472, SO2 −0.2679, PM2.5 −0.1591, PM10 −0.1586, CO −0.1378): in Brasilia AQI tracks ozone, not particles.
-15. **Cairo correlation** — PM2.5–AQI +0.5748, PM10–AQI +0.5633, SO2–AQI +0.1081, CO–AQI +0.0521, NO2–AQI +0.0524, O3–AQI −0.0715.
-16. **Dubai correlation** — PM10–AQI +0.8447, PM2.5–AQI +0.6487, O3–AQI +0.3005, SO2–AQI +0.1729, CO–AQI +0.1655, NO2–AQI −0.1415.
-17. **New York correlation** — PM10–AQI +0.5607, PM2.5–AQI +0.5569, CO–AQI +0.3205, SO2–AQI +0.2769, O3–AQI +0.2785, NO2–AQI +0.1964.
-18. **Sydney correlation** — PM2.5–AQI +0.4187, PM10–AQI +0.4123, SO2–AQI +0.3602, O3–AQI +0.3413, CO–AQI +0.3188, NO2–AQI +0.1791: the weakest particle link of the six cities.
-19. **Correlation heatmap** — PM2.5–PM10 +0.8948, CO–NO2 +0.7982, CO–PM2.5 +0.6982, NO2–PM2.5 +0.6065; NO2–O3 −0.2751 is the only sizeable negative pair.
-20. **Feature–AQI correlation** — PM10 +0.8330, PM2.5 +0.8174, SO2 +0.5543, CO +0.5210, NO2 +0.4453, O3 +0.4085: particles drive AQI, gases trail.
-21. **CO vs AQI** — positive scatter (5,000-row sample, seed 42), correlation +0.5210.
-22. **PM2.5 vs AQI** — tight positive scatter (5,000-row sample, seed 42), correlation +0.8174.
-23. **PM10 vs AQI** — tightest positive scatter (5,000-row sample, seed 42), correlation +0.8330.
-24. **Monthly mean AQI** — September highest (47.33), July 46.29, August 45.74, June 45.18; January lowest (36.84), November 37.90, December 39.78, March 39.44.
-25. **AQI bands by city** — Dubai: 415 Good, 6,787 Moderate, 1,558 Unhealthy-sensitive; Cairo: 2,409 Good, 6,228 Moderate, 103 Unhealthy-sensitive, 20 Unhealthy; London: 8,399 Good, 361 Moderate, 0 above 100; Brasilia 8,614 Good; Sydney 8,356 Good; New York 6,892 Good.
-26. **AQI by city** — mean AQI: Dubai 79.98, Cairo 58.11, New York 37.27, Sydney 26.17, Brasilia 25.33, London 24.79.
-27. **Group means by city** — same ordering as EDA 26; Dubai's PM10 mean (99.48) is ~10× Brasilia's (10.26); Cairo's SO2 mean (33.36) is ~20× Brasilia's (1.68).
-28. **AQI KDE by city** — Dubai and Cairo distributions sit clearly right of the other four; London and Brasilia peak near AQI 20.
-29. **CO vs PM2.5** — positive scatter (5,000-row sample, seed 42), correlation +0.6982.
-30. **Hourly mean AQI** — nearly flat through the day: lowest 08:00 (40.14), highest 17:00 (44.08); the full range is only ~4 AQI points, so hour of day carries almost no signal.
----
-## 4. Models
-| Item | Detail |
-|---|---|
-| Cleaning | No missing values, no duplicates; `Date`, `month`, `aqi_band` and `hour` (EDA helper columns) dropped before modelling |
-| Preprocessing | log1p on the six pollutant columns, standard scaling, one-hot encoding of `City` (drop first) — same as the baseline |
-| Features | `City` + `CO`, `NO2`, `SO2`, `O3`, `PM2.5`, `PM10` (7 features) |
-| Target | `AQI` (continuous) |
-| Model 1 | Linear Regression |
-| Model 2 | Ridge (alpha 0.01) |
-| Model 3 | Lasso (alpha 0.01) |
-| Model 4 | Random Forest (100 trees, OOB scoring, seed 42) |
-| Model 5 | Linear SVR |
-| Model 6 | Gradient Boosting (200 trees, learning rate 0.1, max depth 5) |
-| Model 7 | AdaBoost (Decision Tree base estimator) |
-| Model 8 | XGBoost (200 trees, max depth 5) |
-| Model 9 | MLP Regressor — neural net (hidden layers 64, 32; relu; adam; alpha 0.0001; max_iter 100; seed 42) |
----
-## 5. Results
-**Verified on the held-out test set (n = 10,512): the Random Forest model scores test R² 0.9022, RMSE 7.7331, MAE 4.5710.** It explains 90.22% of AQI variance on unseen hours, with a typical error of 7.73 AQI points. The baseline states no headline accuracy or R² figure, so there is no baseline number to compare against — 0.9022 is the number measured here.
-| Model | Test R² | MSE | RMSE | MAE |
-|---|---|---|---|---|
-| **Random Forest** | **0.9022** | 59.8004 | 7.7331 | 4.5710 |
-| AdaBoost | 0.8999 | 61.2106 | 7.8237 | 4.0044 |
-| XGBoost | 0.8917 | 66.1826 | 8.1353 | 4.9834 |
-| Gradient Boosting | 0.8890 | 67.8647 | 8.2380 | 5.0404 |
-| MLP Regressor (neural net) | 0.8841 | 70.8573 | 8.4177 | 5.1776 |
-| Linear Regression | 0.8413 | 97.0288 | 9.8503 | 7.0753 |
-| Ridge | 0.8413 | 97.0288 | 9.8503 | 7.0753 |
-| Lasso | 0.8411 | 97.1017 | 9.8540 | 7.0827 |
-| Linear SVR | 0.8255 | 106.6426 | 10.3268 | 6.7752 |
-| Mean baseline (predict train mean) | −0.0004 | — | 24.7285 | 20.5409 |
-Full table: `outputs/tables/model_comparison.csv`.
-Notes: AdaBoost has the lowest MAE (4.0044) despite a lower R² than Random Forest — it makes fewer mid-size errors but more large ones. The three linear models are nearly identical (R² 0.8411–0.8413), so the extra 6 points of R² from the tree ensembles come from non-linear structure the linear models cannot see. The neural net (MLP, R² 0.8841) is beaten by every tree ensemble, so the title's deep-learning angle is not where the accuracy is. Random Forest OOB score: 0.9052. Top Random Forest features: scaled PM10 (0.3919), log1p PM10 (0.3635) — the two PM10 transforms together carry 0.7554 of total importance — then log1p O3 (0.0464). The mean baseline (predict the training mean, 42.04, for every test hour) scores R² −0.0004, RMSE 24.7285, MAE 20.5409: Random Forest cuts the typical error by roughly two-thirds.
-Residuals (Random Forest, test set): mean −0.0132, std 7.7331, min −58.98, 25% −2.92, median −0.17, 75% 1.57, max 104.96 — centred on zero with a long positive tail: the worst misses are hours where actual AQI far exceeded the prediction.
----
-## 6. Model validation
-### 6.1 3-fold cross-validation (training data, shuffled, seed 42)
-| Model | CV R² mean | CV R² std | Fold 1 | Fold 2 | Fold 3 |
-|---|---|---|---|---|---|
-| Random Forest | 0.9005 | 0.0015 | 0.9025 | 0.8987 | 0.9003 |
-| XGBoost | 0.8935 | 0.0010 | 0.8948 | 0.8923 | 0.8935 |
-| Ridge | 0.8438 | 0.0011 | 0.8448 | 0.8423 | 0.8442 |
-| Linear Regression | 0.8438 | 0.0011 | 0.8448 | 0.8423 | 0.8442 |
-| Lasso | 0.8437 | 0.0011 | 0.8447 | 0.8422 | 0.8442 |
-| Linear SVR | 0.8287 | 0.0015 | 0.8306 | 0.8284 | 0.8270 |
-MLP, AdaBoost and Gradient Boosting were skipped from CV because the fits are too slow for CV here; their test metrics stand. CV agrees with the test ranking and the tiny standard deviations (0.0010–0.0015) show the scores are stable, not a lucky split.
-### 6.2 Predicted vs actual (Random Forest, test set, n = 10,512)
-Points sit close to the diagonal across the full AQI range; the scatter widens above AQI 100, where hours are rare (1,681 of 52,560) and errors grow.
-### 6.3 Residuals (Random Forest, test set)
-Mean −0.0132, std 7.7331, median −0.17, max +104.96, min −58.98: no systematic bias, but a long positive tail — the model under-predicts the worst pollution hours.
-### 6.4 Feature importance (Random Forest)
+| Residual mean | −0.0343 |
+| Residual std | 7.7035 |
+| Residual min / max | −60.03 / 106.73 |
+| Within 5 AQI points | 69.45% |
+| Within 10 AQI points | 86.23% |
+| Within 20 AQI points | 97.00% |
+
+Residuals are centred on zero (mean −0.0343, no systematic bias), but the tails are wide: the worst over-prediction misses by 106.73 points and the worst under-prediction by 60.03 points, so rare extreme hours are still mispredicted even though 97.00% of forecasts land within 20 points.
+
+### Per-city test performance (RandomForest)
+
+| City | n (test) | Test R² | Test RMSE |
+|---|---|---|---|
+| Brasilia | 1,782 | 0.9514 | 2.01 |
+| Dubai | 1,722 | 0.8453 | 8.19 |
+| London | 1,820 | 0.7432 | 4.90 |
+| New York | 1,707 | 0.5949 | 9.95 |
+| Sydney | 1,746 | 0.5824 | 6.45 |
+| Cairo | 1,735 | 0.4371 | 11.15 |
+
+The global R² 0.9029 hides large city differences: the model is excellent in Brasilia and Dubai but weak in Cairo (R² 0.4371, RMSE 11.15), the city with the second-highest mean AQI and the widest AQI range (25.45–188.32).
+
+### Feature importances (RandomForest)
+
 | Feature | Importance |
 |---|---|
-| scaled PM10 | 0.3919 |
-| log1p PM10 | 0.3635 |
-| log1p O3 | 0.0464 |
-| scaled O3 | 0.0415 |
-| City Cairo | 0.0328 |
-PM10 dominates: its two transformed versions together carry 0.7554 of total importance. O3 is next (0.0464 + 0.0415 = 0.0879), then the Cairo city flag (0.0328). Every other pollutant transform sits between 0.011 and 0.015 — full table: `outputs/tables/feature_importance.csv`.
-### 6.5 Learning curve (Random Forest, R², 3-fold)
-| Training examples | Train R² | Validation R² |
-|---|---|---|
-| 2,803 | 0.9829 | 0.8709 |
-| 9,110 | 0.9843 | 0.8848 |
-| 15,417 | 0.9849 | 0.8933 |
-| 21,724 | 0.9856 | 0.8977 |
-| 28,032 | 0.9861 | 0.9008 |
-Validation R² climbs steadily with data (0.8709 → 0.9008) while train R² stays near 0.985 — the model is still gaining from more hours, not saturated. Full table: `outputs/tables/learning_curve.csv`.
----
-## 7. Graphs and tables
-### Figures — `outputs/figures/` (28 files)
-- `eda05_aqi_distribution.png` — AQI distribution with band shading
-- `eda08_city_counts.png` — rows per city (8,760 each)
-- `eda09_monthly_counts.png` — rows per month
-- `eda10_histograms.png` — numeric distributions
-- `eda11_boxplots.png` — boxplots with IQR outliers
-- `eda12_mean_pollutants_city.png` — mean pollutants by city
-- `eda13_london_corr.png` — London correlation heatmap
-- `eda14_brasilia_corr.png` — Brasilia correlation heatmap
-- `eda15_cairo_corr.png` — Cairo correlation heatmap
-- `eda16_dubai_corr.png` — Dubai correlation heatmap
-- `eda17_newyork_corr.png` — New York correlation heatmap
-- `eda18_sydney_corr.png` — Sydney correlation heatmap
-- `eda19_correlation_heatmap.png` — numeric correlation heatmap
-- `eda20_feature_aqi_corr.png` — ranked correlation with AQI
-- `eda21_co_vs_aqi.png` — CO vs AQI (sample)
-- `eda22_pm25_vs_aqi.png` — PM2.5 vs AQI (sample)
-- `eda23_pm10_vs_aqi.png` — PM10 vs AQI (sample)
-- `eda24_monthly_mean_aqi.png` — monthly mean AQI
-- `eda25_aqi_bands_by_city.png` — AQI bands by city
-- `eda26_aqi_by_city.png` — mean AQI by city
-- `eda28_aqi_kde_by_city.png` — AQI density by city
-- `eda29_co_vs_pm25.png` — CO vs PM2.5 (sample)
-- `eda30_hourly_mean_aqi.png` — hourly mean AQI
-- `predicted_vs_actual.png` — predicted vs actual AQI (Random Forest)
-- `residuals.png` — residuals vs predicted AQI (Random Forest)
-- `model_comparison.png` — model comparison (test R²)
-- `feature_importance.png` — Random Forest feature importance (top 12)
-- `learning_curve_rf.png` — learning curve, Random Forest (R²)
-### Tables — `outputs/tables/` (20 files)
-- `dataset_summary.csv`, `eda01_dtypes.csv`, `target_distribution.csv`, `missing_counts.csv`, `unique_counts.csv`, `outliers_iqr.csv`, `city_counts.csv`, `monthly_counts.csv`, `mean_pollutants_by_city.csv`, `correlation_matrix.csv`, `feature_aqi_corr.csv`, `monthly_mean_aqi.csv`, `aqi_bands_by_city.csv`, `group_means_by_city.csv`, `hourly_mean_aqi.csv`, `model_comparison.csv`, `cv_table.csv`, `residuals_summary.csv`, `feature_importance.csv`, `learning_curve.csv`
-### Other files in this folder
-- `aqi-prediction-ml-dl.ipynb` — the notebook (40 code cells, 0 markdown cells)
-- `data/Air_Quality.csv` — the dataset (52,560 rows)
-- `outputs/models/run_summary.txt` — run summary with all headline numbers
----
-## 8. Limitations
-- The split is random (80/20, seed 42), not time-based: training hours and test hours are interleaved across the same year, so the test score measures interpolation within 2023, not forecasting into a future year. A time-based split would be the honest test for a deployed forecaster.
-- The worst pollution hours are the worst predicted: residuals reach +104.96, and only 20 hours in the whole year exceed AQI 150, so the model has almost no examples of severe pollution to learn from.
-- The AQI–pollutant link differs by city (Brasilia's AQI tracks O3 at +0.8529 while its particles correlate negatively), but the model uses one shared mapping with a city flag — a per-city model could do better in Brasilia.
-- The baseline states no headline figure, so the 0.9022 R² has no baseline number to check against; it is verified here by test set + 3-fold CV, not by matching a stated figure.
-- Hour of day carries almost no signal (hourly means 40.14–44.08) and the month pattern is mild (36.84–47.33) — the model is essentially a pollutant-to-AQI mapping, not a time-series model.
-- The file is a 2023 snapshot of six cities only; nothing here says anything about other cities, other years, or pollutant mixes outside the observed ranges.
----
-## 9. How to run
-```bash
-# 1. Go to this folder
-cd 42-aqi-prediction-ml-dl
-# 2. Use the project Python environment (pandas, matplotlib, seaborn, scikit-learn, xgboost, nbconvert)
-~/workspace/venv_nb/bin/python -m nbconvert --to notebook --execute aqi-prediction-ml-dl.ipynb --output aqi-prediction-ml-dl.ipynb --ExecutePreprocessor.timeout=1800
-```
-Runs in about 10 minutes and regenerates `outputs/figures/`, `outputs/tables/` and `outputs/models/run_summary.txt`.
+| log_PM10 | 0.7550 |
+| log_O3 | 0.0869 |
+| City_Cairo | 0.0341 |
+| log_PM2.5 | 0.0292 |
+| log_SO2 | 0.0261 |
+| log_NO2 | 0.0245 |
+| log_CO | 0.0224 |
+| City_New York | 0.0085 |
+| City_Sydney | 0.0071 |
+| City_Dubai | 0.0053 |
+| City_London | 0.0008 |
+
+log_PM10 alone carries 75.50% of the forest's importance — consistent with PM10 having the highest correlation with AQI (0.8330). Note this is importance within the fitted forest, not a causal claim: PM10 and PM2.5 are themselves strongly correlated, so the forest leans on one of them.
+
+### Graphs
+
+AQI distribution (right-skewed, most hours "Good", tail to 188.32):
+
+![AQI distribution](figures/fig_aqi_distribution.png)
+
+Pollutant distributions (all six right-skewed — the reason for the log1p transform):
+
+![Pollutant distributions](figures/fig_pollutant_distributions.png)
+
+Correlation matrix of pollutants and AQI:
+
+![Correlation matrix](figures/fig_correlation_matrix.png)
+
+Predicted vs true AQI and residual distribution (RandomForest, test set):
+
+![Predicted vs true AQI and residuals](figures/fig_predicted_vs_true_and_residuals.png)
+
+RandomForest top-10 feature importances:
+
+![Feature importances](figures/fig_feature_importances.png)
+
+Learning curve (RandomForest, 50 trees, 3-fold):
+
+![Learning curve](figures/fig_learning_curve.png)
+
+## 8. Validation
+
+**Cross-validation.** Shuffled 5-fold cross-validation of the RandomForest (100 trees per fold, R² scoring) gives fold scores [0.9028, 0.9015, 0.9098, 0.9081, 0.9073], mean R² **0.9059**, std 0.0032. The CV–test gap is |0.9059 − 0.9029| = **0.003** — the held-out test result is fully consistent with cross-validation, and the tiny std (0.0032) shows the score is stable across folds.
+
+**Train/test gap and over/underfit verdict.** Train R² 0.9873 vs test R² 0.9029 — a gap of **0.0844**. The 300-tree forest memorises part of the training data (train R² near 0.99 is expected for an unpruned forest on 42,048 rows), so there is **mild overfitting on the training set**. It does not turn into a generalisation failure: the shuffled 5-fold CV mean (0.9059) matches the test R² (0.9029) to within 0.003, and the model beats the linear models by 0.1116 R² and the mean baseline by about 0.903 R², so it is **not underfit** either. Verdict: mild train-set overfitting, no material generalisation gap, not underfit.
+
+**Learning-curve caveat.** The learning curve (3-fold, 50 trees) reports train R² [0.9887, 0.9864, 0.9831, 0.9840] at training sizes [7,008, 16,352, 25,696, 35,040] but validation R² [−0.0202, 0.4956, 0.3392, 0.4270]. Those validation numbers are far below the shuffled 5-fold CV (0.9059) because the learning curve uses unshuffled folds on data ordered by city and date, so each validation fold is a contiguous block unlike the training folds. The learning-curve validation scores are therefore not comparable to the shuffled CV and are reported here as-is, not used for the verdict; the reliable generalisation estimate is the shuffled 5-fold CV above.
+
+**What validation does not cover.** The split is random, not time-based: test rows are interleaved with training rows across the year, so the reported R² measures interpolation within 2023, not forecasting future hours. The per-city table shows the model is weakest exactly where AQI is highest and most variable (Cairo), and the residual tails (min −60.03, max 106.73) show extreme hours are poorly predicted.
+
+## 9. Final Prediction Demo + Verdict
+
+The last notebook cell samples 3 test rows at random (seed 42) and forecasts their AQI with the trained RandomForest.
+
+**Tolerance rule (from the notebook code):** a forecast counts as CORRECT when its absolute error is at most **10 AQI points** (`err <= 10`); otherwise WRONG.
+
+| Sample | Predicted AQI | True AQI | Abs error | Verdict |
+|---|---|---|---|---|
+| 1 | 17.20 | 21.32 | 4.12 | CORRECT |
+| 2 | 72.76 | 72.79 | 0.03 | CORRECT |
+| 3 | 26.59 | 26.00 | 0.59 | CORRECT |
+
+**Result: 3/3 CORRECT.** All three sampled forecasts fall inside the 10-point tolerance, including sample 2, which misses by only 0.03 AQI points. This is consistent with the full test set, where 86.23% of predictions land within 10 AQI points. The demo is a 3-row illustration of the trained model, not a separate evaluation — the real evidence is the test R² 0.9029 and the 5-fold CV R² 0.9059.
+
+**Verdict: PASS.** The RandomForest predicts AQI with test R² 0.9029, CV R² 0.9059, MAE 4.5578, and 3/3 sampled forecasts inside tolerance. Limitations to carry forward: mild train-set overfitting (gap 0.0844), weak performance in Cairo (R² 0.4371), wide residual tails on extreme hours, and no time-based (future-hour) validation yet.
+
+## 10. Future Plan
+
+1. **Time-based validation.** Replace the random split with a forward-in-time split (e.g. train on Jan–Sep, test on Oct–Dec) to measure true forecasting skill on future hours.
+2. **Fix the Cairo weakness.** Investigate why Cairo (R² 0.4371) lags Brasilia (0.9514) — check SO2, which averages 33.36 in Cairo vs 1.68 in Brasilia, and whether city-specific models or interaction features help.
+3. **Tune the forest.** Grid-search `max_depth`, `min_samples_leaf`, and `n_estimators` to close the 0.0844 train–test gap, and compare a tuned forest against the tuned MLP.
+4. **Converge the MLP.** Raise `max_iter`, add early stopping, and scale features consistently, then re-score — the current MLP result carries an unconverged-training warning.
+5. **Add time features.** Month and hour were inspected but not used; add them (plus lagged AQI and rolling pollutant means) and test whether they lift the weak cities.
+6. **Extreme-hour handling.** The residual tails (−60.03 to 106.73) show rare high-AQI hours are missed; test a model trained with sample weighting on high-AQI hours or a separate high-AQI classifier.
+7. **More cities and years.** Extend beyond the six cities and single year 2023 to test whether the model transfers to new locations.
+
+## 11. References
+
+- scikit-learn documentation — RandomForestRegressor, GradientBoostingRegressor, MLPRegressor, LinearRegression, Ridge, cross_val_score, learning_curve, train_test_split, StandardScaler, r2_score, mean_squared_error, mean_absolute_error.
+- pandas documentation — data loading, grouping, and descriptive statistics.
+- matplotlib documentation — histograms, correlation heatmap, scatter and residual plots, learning curve.
+- NumPy documentation — log1p transform and numerical operations.
+- US EPA Air Quality Index categories — band edges used for the AQI breakdown (Good ≤50, Moderate 51–100, Unhealthy for Sensitive Groups 101–150, Unhealthy 151–200, Very Unhealthy 201–300, Hazardous 301+).
+- Dataset file: `data_Air_Quality.csv` — hourly pollutant and AQI records, 2023, six cities (see Section 6).
+
+## 12. Reproducibility
+
+- **Notebook:** `42-aqi-prediction-ml-dl-github.ipynb` — 34 code cells, 0 markdown cells, 0 comments, 0 error outputs, fully executed top to bottom (execution counts 1–34). The last cell is the 3-sample prediction demo; its stored output shows 3/3 CORRECT.
+- **Data:** place `data_Air_Quality.csv` next to the notebook (or in a `data/` or `input/` subfolder). The first cell looks for `Air_Quality.csv` in the working folder, then `data/`, then `input/`, and loads it with `parse_dates=["Date"]`.
+- **Environment:** Python 3.12 with pandas, NumPy, matplotlib, scikit-learn.
+- **Seeds and splits:** `random_state=42` everywhere — the 80/20 split, the RandomForest, GradientBoosting, MLP, the shuffled 5-fold CV, and the 3-row demo sample. Re-running the notebook end to end reproduces the same split, the same models, and the same numbers.
+- **Results file:** `results_summary.csv` in the project folder records test R² and CV score per model (RandomForest R² 0.9029, CV 0.9059; MLPRegressor R² 0.8875; GradientBoosting R² 0.8765; LinearRegression R² 0.7913; Ridge R² 0.7913). The classification-metric columns in that file are empty because this is a regression task.
+- **Figures:** the six PNGs in `figures/` are extracted from the notebook's own stored plot outputs, not re-drawn.
