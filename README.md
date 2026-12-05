@@ -1,70 +1,65 @@
-# AQI Prediction — Global Air Quality (2023), 6 Cities
+# Air Quality Index Prediction — Machine Learning + Deep Learning
 
-Regression on hourly air-quality readings from six cities in 2023: predict
-the Air Quality Index from pollutant concentrations and city. Nine
-regressors compared on a held-out test set.
+Predicting hourly Air Quality Index (AQI) from six pollutant measurements across six world cities, comparing linear models, tree ensembles, and a neural network on the same split.
 
-- **Dataset:** Global Air Quality (2023), 6 cities — 52,560 hourly rows, 9 columns, target `AQI` (continuous, mean 41.94)
-- **Notebook:** `aqi-prediction-ml-dl.ipynb` (40 code cells, 0 markdown cells, executed, no errors)
-- **Full report:** `REPORT.md`
+## Headline result
 
-## Verified results (regression, test n = 10,512)
-
-| Model | Test R² | RMSE | MAE |
+| Model | Test R² | Test RMSE | Test MAE |
 |---|---|---|---|
-| **Random Forest** | **0.9022** | 7.7331 | 4.5710 |
-| AdaBoost | 0.8999 | 7.8237 | 4.0044 |
-| XGBoost | 0.8917 | 8.1353 | 4.9834 |
-| Gradient Boosting | 0.8890 | 8.2380 | 5.0404 |
-| MLP Regressor (neural net) | 0.8841 | 8.4177 | 5.1776 |
-| Linear Regression | 0.8413 | 9.8503 | 7.0753 |
-| Ridge | 0.8413 | 9.8503 | 7.0753 |
-| Lasso | 0.8411 | 9.8540 | 7.0827 |
-| Linear SVR | 0.8255 | 10.3268 | 6.7752 |
+| **RandomForest** | **0.9029** | **7.7036** | **4.5578** |
+| MLPRegressor | 0.8875 | 8.2938 | 5.2188 |
+| GradientBoosting | 0.8765 | 8.6891 | 5.4380 |
+| LinearRegression | 0.7913 | 11.2954 | 8.5041 |
+| Ridge | 0.7913 | 11.2953 | 8.5040 |
+| Mean baseline | −0.0004 | 24.7285 | 20.5409 |
 
-Random Forest explains 90.22% of AQI variance on unseen hours (test
-n = 10,512), with a typical error of 7.73 AQI points (RMSE) and 4.57 points
-(MAE). 3-fold CV on the training set agrees: R² 0.9005 ± 0.0015. The
-mean baseline (predict the training mean for every test hour) scores
-R² −0.0004 with RMSE 24.73 — Random Forest cuts the typical error by
-roughly two-thirds. The
-baseline states no headline accuracy or R² figure, so there is nothing to
-compare against — 0.9022 is the verified number measured here. Note the
-baseline's title mentions deep learning, but the strongest verified model
-here is a tree ensemble, not the neural net (MLP R² 0.8841).
+**Best model: RandomForest — test R² 0.9029, 5-fold CV R² 0.9059 ± 0.0032, MAE 4.5578 AQI points.** This is a regression task, so R² is the headline metric; classification metrics do not apply and none are reported.
 
-**What the data says:** PM10 (+0.833) and PM2.5 (+0.817) drive AQI; SO2
-(+0.554), CO (+0.521), NO2 (+0.445) and O3 (+0.409) matter less. Dubai has
-the worst air (mean AQI 79.98, 1,558 hours above 100) and London the
-cleanest (24.79). Two-thirds of hours are Good (AQI 0–50, 66.75%), 30.05%
-Moderate, 3.16% Unhealthy for sensitive groups, and only 20 hours above
-150. AQI peaks in September (47.33) and is lowest in January (36.84); the
-hour of day barely matters (40.14 at 08:00 to 44.08 at 17:00).
+## Dataset
+
+`data_Air_Quality.csv` — 52,560 hourly rows from 2023 (1 Jan – 31 Dec), six cities with 8,760 hours each: Brasilia, Cairo, Dubai, London, New York, Sydney. Columns: Date, City, CO, NO2, SO2, O3, PM2.5, PM10, AQI. Zero missing cells, zero duplicate rows; cleaning removed nothing. AQI mean 41.94, range 8.00–188.32. Mean AQI by city: Dubai 79.98, Cairo 58.11, New York 37.27, Sydney 26.17, Brasilia 25.33, London 24.79.
+
+## Approach
+
+- **Features:** log1p transform of all six (right-skewed) pollutants + one-hot city dummies = 11 features.
+- **Split:** 80/20 train/test (42,048 / 10,512), `random_state=42`. Linear models and the MLP use standardised features; trees use raw features.
+- **Models:** LinearRegression, Ridge, RandomForest (300 trees), GradientBoosting, MLPRegressor (one hidden layer of 100 units) — all scored on the identical split, against a predict-the-mean baseline (R² −0.0004).
+- **Validation:** shuffled 5-fold CV of the RandomForest gives R² 0.9059, only 0.003 from the test R². Train R² 0.9873 vs test 0.9029 (gap 0.0844) = mild train-set overfitting, no material generalisation gap.
+- **Residuals:** mean −0.0343, std 7.7035; 69.45% of test predictions within 5 AQI points, 86.23% within 10, 97.00% within 20.
+- **What drives predictions:** log_PM10 carries 0.7550 of the forest's feature importance; log_O3 is next at 0.0869. Per-city test R² ranges from 0.9514 (Brasilia) to 0.4371 (Cairo).
+
+## Final prediction demo
+
+Three test rows sampled at random (seed 42), forecast with the trained RandomForest. A forecast counts as CORRECT when its absolute error is at most 10 AQI points.
+
+| Sample | Predicted AQI | True AQI | Abs error | Verdict |
+|---|---|---|---|---|
+| 1 | 17.20 | 21.32 | 4.12 | CORRECT |
+| 2 | 72.76 | 72.79 | 0.03 | CORRECT |
+| 3 | 26.59 | 26.00 | 0.59 | CORRECT |
+
+**Result: 3/3 CORRECT.**
 
 ## Graphs
 
-![AQI distribution](outputs/figures/eda05_aqi_distribution.png)
-![Mean AQI by city](outputs/figures/eda26_aqi_by_city.png)
-![Correlation heatmap](outputs/figures/eda19_correlation_heatmap.png)
-![Predicted vs actual AQI](outputs/figures/predicted_vs_actual.png)
-![Residuals](outputs/figures/residuals.png)
-![Model comparison](outputs/figures/model_comparison.png)
+![AQI distribution](figures/fig_aqi_distribution.png)
 
-## What's inside
+![Pollutant distributions](figures/fig_pollutant_distributions.png)
 
-- `aqi-prediction-ml-dl.ipynb` — clean notebook: 40 code cells only (0 markdown cells), 30 EDA code cells (EDA 1–EDA 30), nine-regressor comparison, 3-fold CV, feature importance, learning curve
-- `data/Air_Quality.csv` — dataset (52,560 rows)
-- `outputs/figures/` — 28 PNG charts
-- `outputs/tables/` — 20 CSV tables (model comparison, CV, residuals, dataset summary, …)
+![Correlation matrix](figures/fig_correlation_matrix.png)
 
-## How to run
+![Predicted vs true AQI and residuals](figures/fig_predicted_vs_true_and_residuals.png)
 
-```bash
-cd 42-aqi-prediction-ml-dl
-~/workspace/venv_nb/bin/python -m nbconvert --to notebook --execute \
-aqi-prediction-ml-dl.ipynb \
---output aqi-prediction-ml-dl.ipynb \
---ExecutePreprocessor.timeout=1800
-```
+![Feature importances](figures/fig_feature_importances.png)
 
-Runs in about 10 minutes and regenerates `outputs/figures/` and `outputs/tables/`.
+![Learning curve](figures/fig_learning_curve.png)
+
+## Files
+
+- `42-aqi-prediction-ml-dl-github.ipynb` — the full executed notebook (34 code cells, stored outputs, no errors)
+- `REPORT.md` — full write-up: gap, innovation, methodology, dataset, results, validation, prediction demo, future plan, references, reproducibility
+- `figures/` — plots extracted from the notebook's stored outputs
+
+## Reproduce
+
+Python 3.12, pandas, NumPy, matplotlib, scikit-learn. Place `data_Air_Quality.csv` next to the notebook (or in `data/` or `input/`) and run it top to bottom — every seed is fixed at 42, so the same numbers come out.
